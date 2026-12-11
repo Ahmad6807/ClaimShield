@@ -1,0 +1,169 @@
+name: claimshield
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: claimshield
+      POSTGRES_PASSWORD: claimshield
+      POSTGRES_DB: claimshield
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimshield -d claimshield"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Connection pooler in front of PostgreSQL. API and workers connect here so
+  # Celery concurrency cannot exhaust PostgreSQL's connection limit.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p2
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: claimshield
+      DB_PASSWORD: claimshield
+      DB_NAME: claimshield
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "300"
+      DEFAULT_POOL_SIZE: "25"
+      ADMIN_USERS: claimshield
+    ports:
+      - "6432:6432"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimshield:claimshield@db:5432/claimshield
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      TASK_MODE: celery
+      LOCAL_STORAGE_DIR: /app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+    restart: "no"
+
+  api:
+    build: .
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+      ]
+    env_file: .env
+    environment:
+      # prepare_threshold=0 keeps psycopg compatible with transaction pooling.
+      DATABASE_URL: postgresql+psycopg://claimshield:claimshield@pgbouncer:6432/claimshield?prepare_threshold=0
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      TASK_MODE: celery
+      LOCAL_STORAGE_DIR: /app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command:
+      [
+        "celery",
+        "-A",
+        "app.tasks.celery_app.celery_app",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=2",
+        "-Q",
+        "claimshield,claimshield.maintenance,claimshield.forms,claimshield.mail,claimshield.analytics",
+      ]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimshield:claimshield@pgbouncer:6432/claimshield?prepare_threshold=0
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      TASK_MODE: celery
+      LOCAL_STORAGE_DIR: /app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/app/uploads
+    restart: unless-stopped
+
+  beat:
+    build: .
+    command:
+      [
+        "celery",
+        "-A",
+        "app.tasks.celery_app.celery_app",
+        "beat",
+        "--loglevel=info",
+      ]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimshield:claimshield@db:5432/claimshield
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      TASK_MODE: celery
+      LOCAL_STORAGE_DIR: /app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

@@ -1,0 +1,86 @@
+[
+  {
+    "source_document": "federal/magnuson-moss-warranty-act.pdf",
+    "statute_name": "Magnuson-Moss Warranty Act, 15 U.S.C. § 2301 et seq.",
+    "jurisdiction": "US",
+    "category": "WARRANTY",
+    "chunk_text": "The Magnuson-Moss Warranty Act, 15 U.S.C. § 2301 et seq., governs written and implied warranties for consumer products. Under 15 U.S.C. § 2304, a warrantor offering a full warranty must remedy a consumer product that fails to conform within a reasonable time and without charge. A written warranty may not limit or waive implied warranties contrary to 15 U.S.C. § 2308. Consumers may enforce warranty obligations in federal or state court."
+  },
+  {
+    "source_document": "federal/magnuson-moss-warranty-act.pdf",
+    "statute_name": "Magnuson-Moss Warranty Act, 15 U.S.C. § 2310(d)",
+    "jurisdiction": "US",
+    "category": "WARRANTY",
+    "chunk_text": "Section 2310(d) of the Magnuson-Moss Warranty Act, 15 U.S.C. § 2310(d), permits a consumer who is damaged by a failure to comply with a written or implied warranty to bring a civil action in state or federal court. A prevailing consumer may recover costs and expenses, including reasonable attorney fees, as allowed by 15 U.S.C. § 2310(d)(2). Informal dispute resolution may be a prerequisite only if the warrantor established a qualifying mechanism."
+  },
+  {
+    "source_document": "uniform-commercial-code/ucc-article-2.pdf",
+    "statute_name": "UCC § 2-314 - Implied Warranty of Merchantability",
+    "jurisdiction": "US",
+    "category": "WARRANTY",
+    "chunk_text": "Under UCC § 2-314, a seller who deals in goods of a particular kind implies a warranty that the goods are merchantable unless the warranty is excluded or modified. Merchantable goods must, among other things, pass without objection in the trade, be fit for the ordinary purposes for which such goods are used, and conform to the promises or affirmations of fact made on the container or label. State enactments of Article 2 may vary."
+  },
+  {
+    "source_document": "uniform-commercial-code/ucc-article-2.pdf",
+    "statute_name": "UCC § 2-315 - Implied Warranty of Fitness for a Particular Purpose",
+    "jurisdiction": "US",
+    "category": "WARRANTY",
+    "chunk_text": "Under UCC § 2-315, where the seller has reason to know a particular purpose for which the goods are required and the buyer relies on the seller's skill or judgment to select suitable goods, an implied warranty arises that the goods are fit for that purpose. The warranty may be excluded or modified only by a conspicuous written disclaimer in accordance with UCC § 2-316."
+  },
+  {
+    "source_document": "federal/ftc-act.pdf",
+    "statute_name": "FTC Act, 15 U.S.C. § 45 - Unfair or Deceptive Acts or Practices",
+    "jurisdiction": "US",
+    "category": "CONSUMER_PROTECTION",
+    "chunk_text": "Section 5 of the Federal Trade Commission Act, 15 U.S.C. § 45, prohibits unfair or deceptive acts or practices affecting commerce. A representation, omission, or practice is deceptive if it is likely to mislead a reasonable consumer and is material. The FTC Act is enforced primarily by the Federal Trade Commission; it generally does not create a private right of action, though state consumer-protection statutes may provide one."
+  },
+  {
+    "source_document": "california/song-beverly-consumer-warranty-act.pdf",
+    "statute_name": "California Song-Beverly Consumer Warranty Act, Cal. Civ. Code § 1790 et seq.",
+    "jurisdiction": "CA",
+    "category": "WARRANTY",
+    "chunk_text": "The California Song-Beverly Consumer Warranty Act, Cal. Civ. Code § 1790 et seq., governs warranties on consumer goods sold in California. For goods accompanied by an express warranty, Cal. Civ. Code § 1793.2 requires service and repair to conform the goods to the warranty within a reasonable number of attempts. If the manufacturer or retailer is unable to service the goods, Cal. Civ. Code § 1793.2(d) may require replacement or restitution, subject to the statute's conditions and offsets."
+  },
+  {
+    "source_document": "california/song-beverly-consumer-warranty-act.pdf",
+    "statute_name": "California Song-Beverly Remedies, Cal. Civ. Code § 1794",
+    "jurisdiction": "CA",
+    "category": "WARRANTY",
+    "chunk_text": "Under Cal. Civ. Code § 1794, a buyer who is damaged by a failure to comply with an obligation under the Song-Beverly Consumer Warranty Act may bring an action to recover amounts paid, damages, and other relief. Cal. Civ. Code § 1794(c) allows a civil penalty where the failure was willful, and § 1794(d) allows reasonable attorney fees and costs to a prevailing buyer, subject to the court's determination."
+  },
+  {
+    "source_document": "california/consumers-legal-remedies-act.pdf",
+    "statute_name": "California Consumers Legal Remedies Act, Cal. Civ. Code § 1750 et seq.",
+    "jurisdiction": "CA",
+    "category": "CONSUMER_PROTECTION",
+    "chunk_text": "The California Consumers Legal Remedies Act, Cal. Civ. Code § 1750 et seq., prohibits deceptive practices in the sale of goods and services, including misrepresenting the source, sponsorship, approval, or certification of goods, or representing that goods have characteristics they do not have. Cal. Civ. Code § 1782 generally requires a pre-suit demand notice and an opportunity to cure before an action for damages, with exceptions for urgent cases."
+  },
+  {
+    "source_document": "new-york/general-business-law.pdf",
+    "statute_name": "New York General Business Law § 349 - Deceptive Practices",
+    "jurisdiction": "NY",
+    "category": "CONSUMER_PROTECTION",
+    "chunk_text": "New York General Business Law § 349 declares deceptive acts or practices in the conduct of any business, trade, or commerce unlawful. A private plaintiff must show that the act or practice was consumer-oriented, materially misleading, and caused injury. New York General Business Law § 349(h) allows actual damages and, in some circumstances, statutory damages and attorney fees, subject to the statute's requirements."
+  },
+  {
+    "source_document": "new-york/ucc-article-2.pdf",
+    "statute_name": "N.Y. U.C.C. Law § 2-314 - Implied Warranty of Merchantability",
+    "jurisdiction": "NY",
+    "category": "WARRANTY",
+    "chunk_text": "New York has adopted UCC § 2-314, which implies a warranty that goods are merchantable when sold by a merchant with respect to such goods, unless properly excluded or modified. Goods must be fit for the ordinary purposes for which they are used and must conform to promises on the label. New York UCC § 2-316 governs exclusion or modification of implied warranties."
+  },
+  {
+    "source_document": "texas/deceptive-trade-practices-act.pdf",
+    "statute_name": "Texas Deceptive Trade Practices Act, Tex. Bus. & Com. Code § 17.41 et seq.",
+    "jurisdiction": "TX",
+    "category": "CONSUMER_PROTECTION",
+    "chunk_text": "The Texas Deceptive Trade Practices Act, Tex. Bus. & Com. Code § 17.41 et seq., protects consumers from false, misleading, or deceptive acts or practices, breach of warranty, and unconscionable conduct. Tex. Bus. & Com. Code § 17.46 lists practices that may violate the statute, and § 17.50 provides for relief including damages, replacement or repair, and discretionary additional damages. Notice and cure requirements may apply."
+  },
+  {
+    "source_document": "general/small-claims-court.pdf",
+    "statute_name": "Small Claims Court - General Consumer Guidance",
+    "jurisdiction": "US",
+    "category": "SMALL_CLAIMS",
+    "chunk_text": "Small claims courts provide an accessible forum for many consumer disputes, typically with a monetary limit that varies by state. Procedures are simplified, and parties often represent themselves. A demand letter sent before filing creates a written record, gives the seller a chance to resolve the dispute, and may be considered evidence of notice. Filing deadlines, service rules, and limits differ by jurisdiction."
+  }
+]
