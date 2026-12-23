@@ -193,7 +193,10 @@ async def update_case(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         return case
+    allowed = set(CaseUpdate.model_fields)
     for field, value in changes.items():
+        if field not in allowed:
+            continue
         setattr(case, field, value)
     await session.flush()
     await record_audit(

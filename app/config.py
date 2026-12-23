@@ -212,6 +212,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
+        if "*" in self.cors_origin_list:
+            raise ValueError(
+                "CORS_ORIGINS must not contain '*' when credentials are enabled"
+            )
+        if self.jwt_algorithm not in {"HS256", "RS256", "ES256"}:
+            raise ValueError("JWT_ALGORITHM must be HS256, RS256, or ES256")
         if self.is_production:
             if self.secret_key == DEFAULT_SECRET_KEY or len(self.secret_key.encode()) < 32:
                 raise ValueError("SECRET_KEY must be a unique value of at least 32 bytes")
