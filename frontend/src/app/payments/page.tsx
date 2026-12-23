@@ -1,7 +1,10 @@
 "use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, requireAuth } from "@/lib/api";
 import type { SavedCard } from "@/lib/types";
+import { Alert, EmptyState, Field, Spinner, cn } from "@/components/ui";
+import { CreditCard, Lock, Plus, Wallet } from "@/components/icons";
 
 declare global {
   interface Window {
@@ -28,6 +31,7 @@ export default function PaymentsPage() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [manualPm, setManualPm] = useState("");
   const cardMount = useRef<HTMLDivElement | null>(null);
   const cardElement = useRef<any>(null);
@@ -40,6 +44,8 @@ export default function PaymentsPage() {
       setCards(rows);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -119,61 +125,139 @@ export default function PaymentsPage() {
   }
 
   return (
-    <main className="space-y-4">
-      <h1 className="text-2xl font-bold">Payment methods</h1>
-      <p className="text-sm text-gray-600">
-        Cards are stored by Stripe. The backend stores only the card brand and last four digits.
-      </p>
-      {error && <p className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-      {info && <p className="rounded border border-green-300 bg-green-50 p-2 text-sm text-green-700">{info}</p>}
+    <main className="space-y-8">
+      <div className="animate-fade-up">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+          Payment methods
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Cards are stored by Stripe. The backend stores only the card brand and
+          last four digits.
+        </p>
+      </div>
 
-      <section className="rounded border bg-white p-4">
-        <h2 className="mb-2 text-lg font-semibold">Saved cards</h2>
-        <ul className="space-y-1 text-sm">
-          {cards.map((c) => (
-            <li key={c.id} className="rounded border p-2">
-              {c.brand || "card"} ending {c.last4 || "????"} {c.is_default ? "(default)" : ""} — {c.provider}
-            </li>
-          ))}
-          {cards.length === 0 && <li className="text-gray-500">No saved cards.</li>}
-        </ul>
-      </section>
+      {error && <Alert onClose={() => setError("")}>{error}</Alert>}
+      {info && (
+        <Alert tone="success" onClose={() => setInfo("")}>
+          {info}
+        </Alert>
+      )}
 
-      <section className="rounded border bg-white p-4">
-        <h2 className="mb-2 text-lg font-semibold">Add a card</h2>
-        {PUBLISHABLE_KEY ? (
-          <div className="max-w-sm space-y-3">
-            <div ref={cardMount} className="rounded border p-3" />
-            <button
-              className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50"
-              disabled={busy}
-              onClick={addWithStripe}
-            >
-              Save card
-            </button>
-          </div>
-        ) : (
-          <div className="max-w-md space-y-2 text-sm">
-            <p className="text-gray-600">
-              Set NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to collect cards with Stripe Elements.
-              In local stub mode, enter a Stripe payment-method id (pm_...) to test the flow.
-            </p>
-            <input
-              className="w-full rounded border p-2"
-              placeholder="pm_..."
-              value={manualPm}
-              onChange={(e) => setManualPm(e.target.value)}
-            />
-            <button
-              className="rounded bg-blue-600 px-3 py-1 text-white disabled:opacity-50"
-              disabled={busy || !manualPm.startsWith("pm_")}
-              onClick={() => attach(manualPm)}
-            >
-              Save payment method
-            </button>
-          </div>
-        )}
-      </section>
+      <div className="grid gap-6 lg:grid-cols-5">
+        <section className="card animate-fade-up p-5 sm:p-6 lg:col-span-3">
+          <h2 className="section-title">
+            <span className="bg-brand-50 text-brand-600 flex h-8 w-8 items-center justify-center rounded-lg">
+              <Wallet className="h-4 w-4" />
+            </span>
+            Saved cards
+          </h2>
+
+          {loading ? (
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70" />
+            </div>
+          ) : cards.length === 0 ? (
+            <div className="mt-5">
+              <EmptyState
+                icon={<CreditCard className="h-5 w-5" />}
+                title="No saved cards"
+                description="Add a card to send certified mail for a case."
+              />
+            </div>
+          ) : (
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {cards.map((c) => (
+                <div
+                  key={c.id}
+                  className={cn(
+                    "relative overflow-hidden rounded-2xl p-5 text-white shadow-sm",
+                    c.is_default
+                      ? "from-brand-700 to-violet-700 bg-linear-to-br"
+                      : "from-slate-700 to-slate-900 bg-linear-to-br"
+                  )}
+                >
+                  <div
+                    className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-white/10 blur-xl"
+                    aria-hidden="true"
+                  />
+                  <div className="flex items-start justify-between">
+                    <CreditCard className="h-6 w-6 opacity-80" />
+                    {c.is_default && (
+                      <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                        Default
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-6 font-mono text-lg tracking-widest">
+                    •••• •••• •••• {c.last4 || "????"}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between text-xs text-white/75">
+                    <span className="font-semibold uppercase">{c.brand || "card"}</span>
+                    <span className="uppercase">{c.provider}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="card animate-fade-up p-5 sm:p-6 lg:col-span-2" style={{ animationDelay: "80ms" }}>
+          <h2 className="section-title">
+            <span className="bg-brand-50 text-brand-600 flex h-8 w-8 items-center justify-center rounded-lg">
+              <Plus className="h-4 w-4" />
+            </span>
+            Add a card
+          </h2>
+
+          {PUBLISHABLE_KEY ? (
+            <div className="mt-5 space-y-4">
+              <div
+                ref={cardMount}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+              />
+              <button
+                className="btn btn-primary w-full"
+                disabled={busy}
+                onClick={addWithStripe}
+              >
+                {busy && <Spinner />}
+                {busy ? "Saving card..." : "Save card"}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-4">
+              <Alert tone="info">
+                Set <code className="font-mono text-xs">NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY</code>{" "}
+                to collect cards with Stripe Elements. In local stub mode, enter a
+                Stripe payment-method id (pm_...) to test the flow.
+              </Alert>
+              <Field label="Payment method ID" htmlFor="pm">
+                <input
+                  id="pm"
+                  className="input font-mono"
+                  placeholder="pm_..."
+                  value={manualPm}
+                  onChange={(e) => setManualPm(e.target.value)}
+                />
+              </Field>
+              <button
+                className="btn btn-primary w-full"
+                disabled={busy || !manualPm.startsWith("pm_")}
+                onClick={() => attach(manualPm)}
+              >
+                {busy && <Spinner />}
+                {busy ? "Saving..." : "Save payment method"}
+              </button>
+            </div>
+          )}
+
+          <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-slate-500">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Card data never reaches this backend. Stripe handles card entry and
+            any 3-D Secure step.
+          </p>
+        </section>
+      </div>
     </main>
   );
 }
