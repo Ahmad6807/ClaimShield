@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app import __version__
 from app.api.health import router as health_router
@@ -20,7 +21,7 @@ from app.api.v3.router import api_router as api_v3_router
 from app.api.v4.router import api_router as api_v4_router
 from app.config import settings
 from app.database import dispose_engine
-from app.redis_client import close_redis
+from app.redis_client import close_redis, redis_rate_limit_hit
 from app.services.storage_service import get_storage
 from app.utils.errors import register_exception_handlers
 from app.utils.logger import configure_logging, get_logger
@@ -116,29 +117,70 @@ async def request_context(request: Request, call_next):
 
 
 _rate_limit_buckets: dict[str, deque[float]] = defaultdict(deque)
+_MAX_RATE_LIMIT_BUCKETS = 10_000
+# Paths that spend shared resources or are common abuse targets.
+_RATE_LIMIT_SEGMENTS = (
+    "generate",
+    "negotiation",
+    "efile",
+    "/auth/login",
+    "/auth/register",
+    "/documents",
+    "/responses",
+    "/b2b",
+    "/class-actions",
+)
+
+
+def _local_rate_limit_hit(key: str, limit: int, window_seconds: int) -> bool:
+    """In-process fixed-window limiter used when Redis is disabled."""
+    now = time.time()
+    if len(_rate_limit_buckets) > _MAX_RATE_LIMIT_BUCKETS:
+        stale = [
+            name
+            for name, bucket in _rate_limit_buckets.items()
+            if not bucket or now - bucket[-1] > window_seconds
+        ]
+        for name in stale:
+            _rate_limit_buckets.pop(name, None)
+    bucket = _rate_limit_buckets[key]
+    while bucket and now - bucket[0] > window_seconds:
+        bucket.popleft()
+    if len(bucket) >= limit:
+        return False
+    bucket.append(now)
+    return True
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
-    if not settings.rate_limit_enabled:
+    if not settings.rate_limit_enabled or settings.is_test:
         return await call_next(request)
     path = request.url.path
-    if "generate" not in path and "negotiation" not in path:
+    if not any(segment in path for segment in _RATE_LIMIT_SEGMENTS):
         return await call_next(request)
     client_host = request.client.host if request.client else "unknown"
-    key = f"{client_host}:{path}"
-    now = time.time()
-    bucket = _rate_limit_buckets[key]
-    while bucket and now - bucket[0] > 60:
-        bucket.popleft()
-    if len(bucket) >= settings.rate_limit_per_minute:
-        from fastapi.responses import JSONResponse
-
+    key = f"{client_host}:{request.method}:{path}"
+    window = 60
+    allowed = await redis_rate_limit_hit(
+        key, settings.rate_limit_per_minute, window
+    )
+    if allowed is None:
+        allowed = _local_rate_limit_hit(
+            key, settings.rate_limit_per_minute, window
+        )
+    if not allowed:
         return JSONResponse(
             status_code=429,
-            content={"detail": "Rate limit exceeded. Try again later."},
+            headers={"Retry-After": str(window)},
+            content={
+                "error": {
+                    "code": "too_many_requests",
+                    "message": "Rate limit exceeded. Try again later.",
+                    "details": {},
+                }
+            },
         )
-    bucket.append(now)
     return await call_next(request)
 
 

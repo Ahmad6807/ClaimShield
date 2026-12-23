@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import tempfile
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +18,11 @@ from app.models.document import Document
 from app.models.efiling import EFilingSubmission
 from app.models.enums import AuditAction, EFilingStatus
 from app.services.audit_service import log_audit
+from app.services.storage_service import get_storage
 from app.utils.errors import NotFoundError
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 def _validate_case(case: Case) -> list[str]:
@@ -43,14 +51,39 @@ def build_metadata(case: Case, document: Document | None) -> dict[str, Any]:
 
 
 def convert_to_pdfa(pdf_bytes: bytes) -> tuple[bytes, bool]:
-    """Best-effort PDF/A-1b conversion.
+    """Convert a PDF to PDF/A-1b with Ghostscript when it is installed.
 
-    Without Ghostscript/pikepdf we cannot guarantee conversion; we return the
-    bytes unchanged and report compliance=False so callers can decide.
+    Returns the converted bytes and True on success. When Ghostscript is not
+    available or the conversion fails, returns the original bytes and False so
+    the caller can flag the submission as not PDF/A compliant.
     """
-    # Heuristic: a real implementation shells out to ghostscript. Here we keep
-    # the bytes and flag as not-yet-verified.
-    return pdf_bytes, False
+    gs = shutil.which("gs") or shutil.which("gswin64c")
+    if not gs:
+        return pdf_bytes, False
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "input.pdf"
+        target = Path(tmp) / "output.pdf"
+        source.write_bytes(pdf_bytes)
+        command = [
+            gs,
+            "-dPDFA=1",
+            "-dBATCH",
+            "-dNOPAUSE",
+            "-sDEVICE=pdfwrite",
+            "-dPDFACompatibilityPolicy=1",
+            f"-sOutputFile={target}",
+            str(source),
+        ]
+        try:
+            result = subprocess.run(
+                command, capture_output=True, timeout=60, check=False
+            )
+        except Exception as exc:  # pragma: no cover - depends on host tools
+            logger.warning("gs_pdfa_conversion_failed", error=str(exc))
+            return pdf_bytes, False
+        if result.returncode != 0 or not target.exists():
+            return pdf_bytes, False
+        return target.read_bytes(), True
 
 
 async def validate_efiling(
@@ -121,9 +154,28 @@ async def submit_efiling(
         await session.refresh(submission)
         return submission
 
-    payload = submission.metadata_payload or {}
-    payload_hash = EFilingClient.hash_payload(payload)
-    submission.payload_hash = payload_hash
+    payload = dict(submission.metadata_payload or {})
+
+    if submission.document_id is not None:
+        document = await session.get(Document, submission.document_id)
+        if document is not None and document.s3_key and not document.raw_purged_at:
+            try:
+                raw_pdf = await get_storage().load(document.s3_key)
+                converted, compliant = convert_to_pdfa(raw_pdf)
+                if compliant:
+                    pdfa_key = f"cases/{case.id}/efiling/{submission.id}-pdfa.pdf"
+                    await get_storage().save(pdfa_key, converted, "application/pdf")
+                    payload["pdfa_document_key"] = pdfa_key
+                submission.pdfa_compliant = compliant
+            except Exception as exc:  # pragma: no cover - storage/tool dependent
+                logger.warning(
+                    "efiling_pdfa_conversion_skipped",
+                    submission_id=str(submission.id),
+                    error=str(exc),
+                )
+
+    submission.metadata_payload = payload
+    submission.payload_hash = EFilingClient.hash_payload(payload)
 
     client = EFilingClient(
         provider=settings.efiling_provider,

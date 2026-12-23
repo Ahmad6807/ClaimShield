@@ -18,6 +18,17 @@ provider fallback, an admin court-form ops pipeline (upload, map, preview,
 verify) and PostgreSQL materialized views refreshed hourly. Docker Compose now
 runs PgBouncer, and pgvector uses an HNSW index.
 
+V4 adds `/api/v4`: the email negotiation agent with a classifier, strategy,
+draft and guardrail state machine, court e-filing validation and submission,
+B2B organizations with API keys and case listing, and class-action lead
+routing. V5 adds production hardening: Redis-backed rate limiting, raw-upload
+retention purge, a UPL acknowledgement on the frontend and a CI workflow.
+
+The Next.js frontend in `frontend/` covers login and registration, the case
+dashboard, the full case workflow (documents, demand letter, court forms,
+certified mail, company responses, e-filing, negotiation), payments with
+Stripe Elements, analytics and an admin portal.
+
 > ClaimShield AI is not a law firm and does not provide legal advice. Generated
 > letters are drafts and must be reviewed by a licensed attorney in the
 > relevant jurisdiction before use.
@@ -49,7 +60,13 @@ runs PgBouncer, and pgvector uses an HNSW index.
 | V3 court-form ops: upload, AcroField extraction, JSONB mapping, preview, VERIFIED | Done |
 | V3 materialized views, hourly concurrent refresh, HNSW pgvector index | Done |
 | V3 PgBouncer and secrets loading in Docker Compose | Done |
-| Test suite | 77 tests |
+| V4 email negotiation agent with approval gate | Done (stub offline) |
+| V4 court e-filing validation, submit and status | Done (stub by default) |
+| V4 B2B organizations, API keys and org case list | Done |
+| V4 class-action leads, webhook, transfer and opt-in status | Done |
+| V5 Redis rate limiting, raw-upload retention purge, CI workflow | Done |
+| Next.js frontend: auth, cases, payments, analytics, admin | Done (build verified) |
+| Test suite | 84 tests |
 
 Default development providers are offline: local storage, local OCR, and a
 deterministic letter generator. The complete pipeline runs with no cloud keys.
@@ -540,6 +557,14 @@ All settings are environment-driven (`app/config.py`). Key values:
 
 See [`.env.example`](.env.example) for the complete list.
 
+### Frontend environment
+
+| Variable | Default | Notes |
+|---|---|---|
+| `API_PROXY_TARGET` | `http://localhost:8000` | Backend origin that `/api/*` rewrites to. Set at build time for the Docker image. |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | empty | Enables the Stripe Elements card form on `/payments`. Without it, `/payments` accepts a test `pm_...` id for stub mode. |
+| `SES_INBOUND_SECRET` | empty | Required in production. HMAC secret for the inbound email webhook. |
+
 ## Tests
 
 ```bash
@@ -551,7 +576,7 @@ pytest --cov=app --cov-report=term-missing
 The suite uses an isolated SQLite database, local file storage, local text
 extraction, and stub payment/mail/AI providers. It makes no external network
 calls; Stripe, Lob, OpenAI and Anthropic adapters are tested with `respx`.
-Current result: **77 passed**, ruff clean. V2 court-form, mail, response and
+Current result: **84 passed**, ruff clean. V2 court-form, mail, response and
 analytics services and the V3 billing, court-form ops, LLM router, presigned
 URL and materialized-view paths are covered end to end.
 
@@ -576,8 +601,9 @@ app/
                   court-form ops, LLM router
   tasks/          Celery app/tasks, local background execution, dispatch
   utils/          security, validation, logging, errors
-migrations/       Alembic environment + V1/V2/V3 PostgreSQL schema
+migrations/       Alembic environment + V1-V5 PostgreSQL schema
 scripts/          DB init, seeding, S3 hardening, secrets loading
+frontend/         Next.js app (auth, cases, payments, analytics, admin)
 tests/            API, service, provider, cleanup and webhook tests
 ```
 
@@ -612,8 +638,9 @@ Before production adoption, address:
 5. **Webhook authenticity**: the shared secret is a stopgap. Configure DocuSign
    Connect HMAC/mTLS and SendGrid's signed event webhook, and reject unsigned
    requests in production.
-6. **Abuse controls**: add rate limiting (login, upload, generation), request
-   size limits at the proxy, and per-user generation quotas.
+6. **Abuse controls**: rate limiting is implemented with Redis (in-process
+   fallback when Redis is off). Add request size limits at the proxy and
+   per-user generation quotas.
 7. **Queue reliability**: Redis has no native dead-letter queue. Failed tasks
    are recorded on the document and in the audit log, but monitor Celery, set
    alerting, and consider RabbitMQ/SQS if a true DLQ is required.
@@ -630,10 +657,9 @@ Before production adoption, address:
     official court documents. Legal/ops must approve every real template,
     mapping and disclaimer placement, and verify the current version with the
     court. This backend does not e-file or represent the user.
-12. **Payment collection UI**: V3 creates SetupIntents and stores the
-    resulting card token, but the card form itself is Stripe Elements in the
-    client. Build that page and load Stripe's publishable key there. The backend
-    never hosts a card form.
+12. **Payment collection UI**: the `/payments` page collects cards with
+    Stripe Elements when `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is set. The
+    backend never hosts a card form.
 13. **Live mail storage**: Lob needs a publicly reachable HTTPS PDF. V3 issues
     one-hour presigned URLs from a private bucket; production rejects local
     storage when `MAIL_PROVIDER=lob`. Run `scripts/configure_s3.py` in every

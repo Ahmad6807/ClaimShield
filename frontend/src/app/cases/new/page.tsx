@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, requireAuth } from "@/lib/api";
 
 export default function NewCasePage() {
   const router = useRouter();
@@ -41,7 +41,13 @@ export default function NewCasePage() {
   return (
     <main className="max-w-lg space-y-3">
       <h1 className="text-2xl font-bold">New Case</h1>
-      <form onSubmit={submit} className="space-y-3">
+      <form
+        onSubmit={(e) => {
+          if (!requireAuth()) return;
+          submit(e);
+        }}
+        className="space-y-3"
+      >
         <input className="w-full rounded border p-2" placeholder="Item description" value={form.item_description} onChange={field("item_description")} />
         <input className="w-full rounded border p-2" placeholder="Company name" value={form.company_name} onChange={field("company_name")} />
         <input className="w-full rounded border p-2" placeholder="Category" value={form.item_category} onChange={field("item_category")} />

@@ -2,14 +2,55 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import uuid
 from typing import Any
 
+import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.class_action import ClassActionLead
 from app.models.enums import AuditAction, LeadStatus
 from app.services.audit_service import log_audit
+from app.utils.errors import NotFoundError
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+
+async def _notify_law_firm(url: str, lead: ClassActionLead) -> bool:
+    """POST the anonymized lead to the law-firm partner webhook (best effort)."""
+    payload = {
+        "lead_id": str(lead.id),
+        "status": lead.status,
+        "total_estimated_users": lead.total_estimated_users,
+        "estimated_damages_cents": lead.estimated_damages_cents,
+        "anonymized_payload": lead.anonymized_payload or {},
+    }
+    raw = json.dumps(payload, sort_keys=True, default=str).encode()
+    headers = {"Content-Type": "application/json"}
+    if settings.webhook_secret:
+        headers["X-Webhook-Signature"] = hmac.new(
+            settings.webhook_secret.encode(), raw, hashlib.sha256
+        ).hexdigest()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(url, content=raw, headers=headers)
+    except httpx.HTTPError as exc:
+        logger.warning("law_firm_webhook_failed", lead_id=str(lead.id), error=str(exc))
+        return False
+    if response.status_code >= 400:
+        logger.warning(
+            "law_firm_webhook_rejected",
+            lead_id=str(lead.id),
+            status_code=response.status_code,
+        )
+        return False
+    return True
 
 
 async def flag_lead(
@@ -42,7 +83,28 @@ async def flag_lead(
     )
     await session.commit()
     await session.refresh(lead)
+    if law_firm_webhook_url:
+        notified = await _notify_law_firm(law_firm_webhook_url, lead)
+        logger.info(
+            "law_firm_webhook_notify", lead_id=str(lead.id), notified=notified
+        )
     return lead
+
+
+async def list_leads(
+    session: AsyncSession,
+    *,
+    status: str | None = None,
+    limit: int = 100,
+) -> list[ClassActionLead]:
+    query = (
+        select(ClassActionLead)
+        .order_by(ClassActionLead.created_at.desc())
+        .limit(limit)
+    )
+    if status:
+        query = query.where(ClassActionLead.status == status)
+    return list((await session.execute(query)).scalars().all())
 
 
 async def record_law_firm_response(
@@ -54,7 +116,7 @@ async def record_law_firm_response(
 ) -> ClassActionLead:
     lead = await session.get(ClassActionLead, lead_id)
     if lead is None:
-        raise ValueError("Lead not found")
+        raise NotFoundError("Lead not found")
     if accepted:
         lead.status = LeadStatus.ACCEPTED.value
         await log_audit(
@@ -80,7 +142,7 @@ async def send_opt_in(
 ) -> ClassActionLead:
     lead = await session.get(ClassActionLead, lead_id)
     if lead is None:
-        raise ValueError("Lead not found")
+        raise NotFoundError("Lead not found")
     lead.status = LeadStatus.OPT_IN_SENT.value
     await log_audit(
         session,
@@ -104,7 +166,7 @@ async def transfer_leads(
 ) -> ClassActionLead:
     lead = await session.get(ClassActionLead, lead_id)
     if lead is None:
-        raise ValueError("Lead not found")
+        raise NotFoundError("Lead not found")
     lead.status = LeadStatus.TRANSFERRED.value
     lead.referral_fee_pending_cents = referral_fee_pending_cents
     await log_audit(

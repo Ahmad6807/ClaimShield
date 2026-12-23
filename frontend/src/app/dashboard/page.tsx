@@ -1,16 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
-import type { CaseSummary } from "@/lib/types";
+import { api, requireAuth } from "@/lib/api";
+import type { CaseSummary, Page } from "@/lib/types";
 
 export default function DashboardPage() {
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<CaseSummary[]>("/api/v1/cases")
-      .then(setCases)
+    if (!requireAuth()) return;
+    api<Page<CaseSummary>>("/api/v1/cases")
+      .then((page) => setCases(page.items))
       .catch((e) => setError(e.message));
   }, []);
 
@@ -25,7 +26,7 @@ export default function DashboardPage() {
       {error && <p className="text-red-600">{error}</p>}
       <ul className="space-y-2">
         {cases.map((c) => (
-          <li key={c.id} className="rounded border p-3">
+          <li key={c.id} className="rounded border bg-white p-3">
             <Link href={`/cases/${c.id}`} className="font-semibold text-blue-600">
               {c.item_description || "Untitled case"}
             </Link>

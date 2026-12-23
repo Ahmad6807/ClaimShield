@@ -55,6 +55,28 @@ async def revoke_token(jti: str, ttl_seconds: int) -> None:
         logger.warning("token_revocation_failed", error=str(exc))
 
 
+async def redis_rate_limit_hit(
+    key: str, limit: int, window_seconds: int
+) -> bool | None:
+    """Fixed-window counter shared across API workers.
+
+    Returns True when the request is allowed, False when the limit is reached,
+    and None when Redis is not available so the caller can use a local fallback.
+    """
+    client = get_redis()
+    if client is None:
+        return None
+    try:
+        redis_key = f"ratelimit:{key}"
+        count = int(await client.incr(redis_key))
+        if count == 1:
+            await client.expire(redis_key, window_seconds)
+        return count <= limit
+    except Exception as exc:  # pragma: no cover - depends on external service
+        logger.warning("rate_limit_redis_failed", error=str(exc))
+        return None
+
+
 async def is_token_revoked(jti: str) -> bool:
     client = get_redis()
     if client is None:

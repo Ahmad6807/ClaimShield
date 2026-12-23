@@ -3,9 +3,11 @@ from __future__ import annotations
 from app.database import AsyncSessionLocal
 from app.models import Organization
 from sqlalchemy import select
+from tests.utils import promote_admin
 
 
 async def test_b2b_org_and_case(client, auth_headers):
+    await promote_admin("alice@example.com")
     # create organization
     org_resp = await client.post(
         "/api/v4/b2b/organizations",
@@ -32,3 +34,16 @@ async def test_b2b_org_and_case(client, auth_headers):
     async with AsyncSessionLocal() as session:
         orgs = (await session.execute(select(Organization))).scalars().all()
     assert len(orgs) == 1
+
+
+async def test_b2b_org_creation_requires_admin(client, auth_headers):
+    response = await client.post(
+        "/api/v4/b2b/organizations",
+        headers=auth_headers,
+        json={"name": "Tenant Union", "billing_tier": "pro"},
+    )
+    assert response.status_code == 403, response.text
+
+    async with AsyncSessionLocal() as session:
+        orgs = (await session.execute(select(Organization))).scalars().all()
+    assert len(orgs) == 0

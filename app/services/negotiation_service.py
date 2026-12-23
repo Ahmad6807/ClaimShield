@@ -7,8 +7,10 @@ pure-ish function so it can be tested independently.
 
 from __future__ import annotations
 
+import html
 import re
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -20,7 +22,7 @@ from app.models.case import Case
 from app.models.enums import AuditAction, EmailClassification, NegotiationState
 from app.models.negotiation import EmailMessage, EmailThread
 from app.services.audit_service import log_audit
-from app.utils.errors import ForbiddenError, NotFoundError
+from app.utils.errors import ForbiddenError, NotFoundError, UnprocessableError
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -80,6 +82,43 @@ def _needs_approval(draft: str, classification: str) -> bool:
     return False
 
 
+async def _deliver_outbound(
+    case_id: uuid.UUID,
+    to_email: str | None,
+    subject: str | None,
+    body: str,
+) -> bool:
+    """Send an approved or automatic negotiation email when configured.
+
+    Without SENDGRID_API_KEY (local/stub mode), or without a company contact
+    email on the case, the message stays in the thread only. A send failure is
+    logged and never raises, because the thread state is already committed.
+    """
+    if not to_email:
+        logger.info("negotiation_email_skipped_no_recipient", case_id=str(case_id))
+        return False
+    if not settings.sendgrid_api_key:
+        logger.info("negotiation_email_stub", case_id=str(case_id))
+        return False
+
+    from app.integrations.sendgrid_email import SendGridClient
+
+    try:
+        await SendGridClient().send_email(
+            to_email=to_email,
+            subject=subject or "Your warranty claim",
+            html=f"<p>{html.escape(body)}</p>",
+            text=body,
+        )
+        logger.info("negotiation_email_sent", case_id=str(case_id))
+        return True
+    except Exception as exc:
+        logger.warning(
+            "negotiation_email_failed", case_id=str(case_id), error=str(exc)
+        )
+        return False
+
+
 async def start_negotiation(
     session: AsyncSession,
     *,
@@ -134,6 +173,8 @@ async def process_inbound(
     case = await session.get(Case, thread.case_id)
     if case is None:
         raise NotFoundError("Case not found")
+    case_id = case.id
+    to_email = case.company_contact_email
 
     parsed = parse_inbound_email(inbound)
     inbound_msg = EmailMessage(
@@ -194,6 +235,8 @@ async def process_inbound(
         )
     await session.commit()
     await session.refresh(outbound)
+    if not needs_approval:
+        await _deliver_outbound(case_id, to_email, outbound.subject, draft)
     return outbound
 
 
@@ -214,10 +257,14 @@ async def approve_reply(
     msg = await session.get(EmailMessage, message_id)
     if msg is None or msg.thread_id != thread.id:
         raise NotFoundError("Message not found")
+    if msg.direction != "OUTBOUND":
+        raise UnprocessableError("Only outbound drafts can be approved")
+    if not msg.requires_user_approval:
+        return msg
 
+    case_id = case.id
+    to_email = case.company_contact_email
     msg.requires_user_approval = False
-    from datetime import UTC, datetime
-
     msg.approved_at = datetime.now(UTC)
     thread.current_state = NegotiationState.NEGOTIATING.value
     thread.last_ai_action = f"approved={message_id}"
@@ -232,6 +279,9 @@ async def approve_reply(
     )
     await session.commit()
     await session.refresh(msg)
+    await _deliver_outbound(
+        case_id, to_email, msg.subject, msg.body_text or msg.ai_draft or ""
+    )
     return msg
 
 

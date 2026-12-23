@@ -215,8 +215,13 @@ class Settings(BaseSettings):
         if self.is_production:
             if self.secret_key == DEFAULT_SECRET_KEY or len(self.secret_key.encode()) < 32:
                 raise ValueError("SECRET_KEY must be a unique value of at least 32 bytes")
-            if self.webhook_secret == DEFAULT_WEBHOOK_SECRET:
-                raise ValueError("WEBHOOK_SECRET must be changed in production")
+            if (
+                self.webhook_secret == DEFAULT_WEBHOOK_SECRET
+                or len(self.webhook_secret.encode()) < 32
+            ):
+                raise ValueError(
+                    "WEBHOOK_SECRET must be a unique value of at least 32 bytes in production"
+                )
             if self.task_mode == "local":
                 raise ValueError("TASK_MODE must be 'celery' in production")
         if self.task_mode == "celery" and not self.redis_enabled:
@@ -231,6 +236,8 @@ class Settings(BaseSettings):
                     "STORAGE_BACKEND must be 's3' when MAIL_PROVIDER=lob; Lob needs "
                     "a presigned HTTPS PDF"
                 )
+        if self.is_production and not self.ses_inbound_secret:
+            raise ValueError("SES_INBOUND_SECRET is required in production")
         if self.is_production:
             if self.payment_provider == "stripe" and not self.stripe_webhook_secret:
                 raise ValueError(

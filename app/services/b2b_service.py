@@ -16,7 +16,7 @@ from app.models.organization import Organization
 from app.schemas.case import CaseCreate
 from app.services.audit_service import log_audit
 from app.services.case_service import create_case as _create_case
-from app.utils.errors import UnprocessableError
+from app.utils.errors import NotFoundError, UnprocessableError
 
 
 def hash_api_key(key: str) -> str:
@@ -63,6 +63,31 @@ async def get_org_by_api_key(session: AsyncSession, api_key: str) -> Organizatio
             select(Organization).where(Organization.api_key_hash == hashed)
         )
     ).scalar_one_or_none()
+
+
+async def list_org_cases(
+    session: AsyncSession, org: Organization, *, limit: int = 100
+) -> list[Case]:
+    rows = await session.execute(
+        select(Case)
+        .where(Case.organization_id == org.id, Case.deleted_at.is_(None))
+        .order_by(Case.created_at.desc())
+        .limit(limit)
+    )
+    return list(rows.scalars().all())
+
+
+async def get_org_case(
+    session: AsyncSession, org: Organization, case_id: uuid.UUID
+) -> Case:
+    case = await session.get(Case, case_id)
+    if (
+        case is None
+        or case.deleted_at is not None
+        or case.organization_id != org.id
+    ):
+        raise NotFoundError("Case not found")
+    return case
 
 
 async def create_b2b_case(

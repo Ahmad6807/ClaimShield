@@ -77,3 +77,59 @@ async def test_approve_reply_clears_approval(client, auth_headers):
     )
     assert response.status_code == 200, response.text
     assert response.json()["requires_user_approval"] is False
+
+
+async def test_approve_rejects_inbound_message(client, auth_headers):
+    case = await create_case(client, auth_headers)
+    started = await client.post(
+        f"/api/v4/cases/{case['id']}/negotiation/start", headers=auth_headers
+    )
+    thread_id = started.json()["id"]
+    processed = await client.post(
+        "/api/v4/webhooks/ses-inbound",
+        json={
+            "thread_id": thread_id,
+            "email": {"from": "x@y.com", "subject": "offer", "text": "We offer $500."},
+        },
+    )
+    assert processed.status_code == 200, processed.text
+
+    messages = await client.get(
+        f"/api/v4/cases/{case['id']}/negotiation/messages", headers=auth_headers
+    )
+    inbound = [m for m in messages.json() if m["direction"] == "INBOUND"][0]
+    response = await client.post(
+        f"/api/v4/cases/{case['id']}/negotiation/approve",
+        headers=auth_headers,
+        json={"message_id": inbound["id"]},
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_approve_rejects_other_users_case(
+    client, auth_headers, second_auth_headers
+):
+    case = await create_case(client, auth_headers)
+    started = await client.post(
+        f"/api/v4/cases/{case['id']}/negotiation/start", headers=auth_headers
+    )
+    thread_id = started.json()["id"]
+    processed = await client.post(
+        "/api/v4/webhooks/ses-inbound",
+        json={
+            "thread_id": thread_id,
+            "email": {"from": "x@y.com", "subject": "offer", "text": "We offer $500."},
+        },
+    )
+    assert processed.status_code == 200
+
+    messages = await client.get(
+        f"/api/v4/cases/{case['id']}/negotiation/messages", headers=auth_headers
+    )
+    outbound = [m for m in messages.json() if m["direction"] == "OUTBOUND"][0]
+    response = await client.post(
+        f"/api/v4/cases/{case['id']}/negotiation/approve",
+        headers=second_auth_headers,
+        json={"message_id": outbound["id"]},
+    )
+    assert response.status_code == 403, response.text

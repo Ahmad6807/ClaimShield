@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, setToken } from "@/lib/api";
+import { api, setTokens } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,11 +13,14 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     try {
-      const data = await api<{ access_token: string }>("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      setToken(data.access_token);
+      const data = await api<{ access_token: string; refresh_token: string }>(
+        "/api/v1/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        }
+      );
+      setTokens(data.access_token, data.refresh_token);
       router.push("/dashboard");
     } catch (err: any) {
       setError(err.message || "Login failed");
